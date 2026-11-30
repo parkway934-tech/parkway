@@ -12,12 +12,11 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
+        scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'https://images.unsplash.com'],
-        connectSrc: ["'self'", 'https://challenges.cloudflare.com'],
-        frameSrc: ['https://challenges.cloudflare.com'],
+        connectSrc: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
@@ -31,7 +30,6 @@ app.use(
 
 app.use(express.json({ limit: MAX_BODY_BYTES }));
 
-// Handle malformed JSON or oversized body from express.json safely
 app.use((err, _req, res, next) => {
   if (err?.type === 'entity.too.large') {
     return res.status(413).json({ ok: false, error: 'Request body exceeds 16 KB limit.' });

@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -17,8 +17,6 @@ import {
 import { STAY_LOCATIONS } from '../data/resorts';
 import { RevealOnScroll } from './ScrollAnimations';
 
-const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
-
 export default function BookingSection() {
   const today = new Date();
   const defaultIn = new Date(today);
@@ -36,15 +34,9 @@ export default function BookingSection() {
   const [locationId, setLocationId] = useState(STAY_LOCATIONS[0].id);
   const [customLocation, setCustomLocation] = useState('');
 
-  const [turnstileToken, setTurnstileToken] = useState('');
-  const [turnstileError, setTurnstileError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState(null);
-
-  const turnstileContainerRef = useRef(null);
-  const turnstileWidgetIdRef = useRef(null);
-  const pendingIdempotencyKeyRef = useRef(null);
 
   const selectedLocation = useMemo(
     () => STAY_LOCATIONS.find((l) => l.id === locationId) || STAY_LOCATIONS[0],
@@ -62,76 +54,6 @@ export default function BookingSection() {
     const diff = Math.round((end - start) / (1000 * 60 * 60 * 24));
     return diff > 0 ? diff : 1;
   }, [checkIn, checkOut]);
-
-  // Load and render Cloudflare Turnstile widget when VITE_TURNSTILE_SITE_KEY is configured
-  useEffect(() => {
-    if (!TURNSTILE_SITE_KEY || confirmedBooking) return undefined;
-
-    let cancelled = false;
-
-    const renderWidget = () => {
-      if (cancelled || !turnstileContainerRef.current || !window.turnstile) return;
-      if (turnstileWidgetIdRef.current !== null) return;
-
-      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
-        sitekey: TURNSTILE_SITE_KEY,
-        action: 'booking_inquiry',
-        theme: 'dark',
-        callback: (token) => {
-          setTurnstileToken(token);
-          setTurnstileError('');
-        },
-        'expired-callback': () => {
-          setTurnstileToken('');
-          setTurnstileError('Verification expired. Please verify again.');
-        },
-        'error-callback': () => {
-          setTurnstileToken('');
-          setTurnstileError('Verification challenge failed. Please retry.');
-        },
-      });
-    };
-
-    if (window.turnstile) {
-      renderWidget();
-    } else {
-      const existingScript = document.querySelector('script[data-turnstile-script="true"]');
-      if (!existingScript) {
-        const script = document.createElement('script');
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-        script.async = true;
-        script.defer = true;
-        script.dataset.turnstileScript = 'true';
-        script.onload = renderWidget;
-        document.head.appendChild(script);
-      } else {
-        existingScript.addEventListener('load', renderWidget);
-      }
-    }
-
-    return () => {
-      cancelled = true;
-      if (window.turnstile && turnstileWidgetIdRef.current !== null) {
-        try {
-          window.turnstile.remove(turnstileWidgetIdRef.current);
-        } catch {
-          // ignore cleanup errors
-        }
-        turnstileWidgetIdRef.current = null;
-      }
-    };
-  }, [confirmedBooking]);
-
-  const resetTurnstile = () => {
-    setTurnstileToken('');
-    if (window.turnstile && turnstileWidgetIdRef.current !== null) {
-      try {
-        window.turnstile.reset(turnstileWidgetIdRef.current);
-      } catch {
-        // ignore reset errors
-      }
-    }
-  };
 
   const handleChildrenChange = (count) => {
     const num = Math.max(0, Math.min(8, Number(count)));
@@ -158,22 +80,9 @@ export default function BookingSection() {
       return;
     }
 
-    if (TURNSTILE_SITE_KEY && !turnstileToken) {
-      setTurnstileError('Please complete the verification challenge before submitting.');
-      return;
-    }
-
     setIsSubmitting(true);
 
-    if (!pendingIdempotencyKeyRef.current) {
-      pendingIdempotencyKeyRef.current =
-        typeof crypto !== 'undefined' && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `pkw-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    }
-
     const payload = {
-      stayLocationId: locationId,
       resortName: displayLocationName,
       customerName: name.trim(),
       customerPhone: phone.trim(),
@@ -182,8 +91,6 @@ export default function BookingSection() {
       adults: Number(adults),
       childrenCount: Number(childrenCount),
       childAges: childAges.slice(0, childrenCount).map(Number),
-      idempotencyKey: pendingIdempotencyKeyRef.current,
-      ...(turnstileToken ? { turnstileToken } : {}),
     };
 
     try {
@@ -211,12 +118,8 @@ export default function BookingSection() {
         childAges: payload.childAges,
         locationName: payload.resortName,
       });
-
-      pendingIdempotencyKeyRef.current = null;
-      resetTurnstile();
     } catch (err) {
       setSubmitError(err.message || 'Unable to submit booking inquiry.');
-      resetTurnstile();
     } finally {
       setIsSubmitting(false);
     }
@@ -619,17 +522,6 @@ export default function BookingSection() {
                       </span>
                     </div>
                   </div>
-
-                  {TURNSTILE_SITE_KEY && (
-                    <div className="pt-1 flex flex-col items-center">
-                      <div ref={turnstileContainerRef} className="min-h-[65px]" />
-                      {turnstileError && (
-                        <p className="mt-2 text-xs text-red-300 text-center">
-                          {turnstileError}
-                        </p>
-                      )}
-                    </div>
-                  )}
 
                   {submitError && (
                     <div
