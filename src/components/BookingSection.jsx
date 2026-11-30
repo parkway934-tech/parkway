@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -12,9 +12,12 @@ import {
   ShieldCheck,
   Mail,
   AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { STAY_LOCATIONS } from '../data/resorts';
 import { RevealOnScroll } from './ScrollAnimations';
+
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
 
 export default function BookingSection() {
   const today = new Date();
@@ -32,10 +35,16 @@ export default function BookingSection() {
   const [childAges, setChildAges] = useState([]);
   const [locationId, setLocationId] = useState(STAY_LOCATIONS[0].id);
   const [customLocation, setCustomLocation] = useState('');
+
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileError, setTurnstileError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState(null);
-  const [emailStatus, setEmailStatus] = useState('idle'); // 'idle' | 'sending' | 'sent' | 'error'
-  const [emailError, setEmailError] = useState('');
-  const notifiedRefs = useRef(new Set());
+
+  const turnstileContainerRef = useRef(null);
+  const turnstileWidgetIdRef = useRef(null);
+  const pendingIdempotencyKeyRef = useRef(null);
 
   const selectedLocation = useMemo(
     () => STAY_LOCATIONS.find((l) => l.id === locationId) || STAY_LOCATIONS[0],
@@ -54,6 +63,76 @@ export default function BookingSection() {
     return diff > 0 ? diff : 1;
   }, [checkIn, checkOut]);
 
+  // Load and render Cloudflare Turnstile widget when VITE_TURNSTILE_SITE_KEY is configured
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY || confirmedBooking) return undefined;
+
+    let cancelled = false;
+
+    const renderWidget = () => {
+      if (cancelled || !turnstileContainerRef.current || !window.turnstile) return;
+      if (turnstileWidgetIdRef.current !== null) return;
+
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: 'booking_inquiry',
+        theme: 'dark',
+        callback: (token) => {
+          setTurnstileToken(token);
+          setTurnstileError('');
+        },
+        'expired-callback': () => {
+          setTurnstileToken('');
+          setTurnstileError('Verification expired. Please verify again.');
+        },
+        'error-callback': () => {
+          setTurnstileToken('');
+          setTurnstileError('Verification challenge failed. Please retry.');
+        },
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      const existingScript = document.querySelector('script[data-turnstile-script="true"]');
+      if (!existingScript) {
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.turnstileScript = 'true';
+        script.onload = renderWidget;
+        document.head.appendChild(script);
+      } else {
+        existingScript.addEventListener('load', renderWidget);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      if (window.turnstile && turnstileWidgetIdRef.current !== null) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {
+          // ignore cleanup errors
+        }
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [confirmedBooking]);
+
+  const resetTurnstile = () => {
+    setTurnstileToken('');
+    if (window.turnstile && turnstileWidgetIdRef.current !== null) {
+      try {
+        window.turnstile.reset(turnstileWidgetIdRef.current);
+      } catch {
+        // ignore reset errors
+      }
+    }
+  };
+
   const handleChildrenChange = (count) => {
     const num = Math.max(0, Math.min(8, Number(count)));
     setChildrenCount(num);
@@ -68,69 +147,79 @@ export default function BookingSection() {
     setChildAges((prev) => prev.map((age, i) => (i === index ? value : age)));
   };
 
-  const sendAdminNotification = async (booking) => {
-    if (notifiedRefs.current.has(booking.id)) {
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    setSubmitError('');
+
+    if (nights < 1) {
+      setSubmitError('Check-out date must be after check-in date.');
       return;
     }
-    notifiedRefs.current.add(booking.id);
-    setEmailStatus('sending');
-    setEmailError('');
+
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setTurnstileError('Please complete the verification challenge before submitting.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    if (!pendingIdempotencyKeyRef.current) {
+      pendingIdempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `pkw-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    const payload = {
+      stayLocationId: locationId,
+      resortName: displayLocationName,
+      customerName: name.trim(),
+      customerPhone: phone.trim(),
+      checkIn,
+      checkOut,
+      adults: Number(adults),
+      childrenCount: Number(childrenCount),
+      childAges: childAges.slice(0, childrenCount).map(Number),
+      idempotencyKey: pendingIdempotencyKeyRef.current,
+      ...(turnstileToken ? { turnstileToken } : {}),
+    };
 
     try {
       const response = await fetch('/api/notify-booking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          bookingRef: booking.id,
-          customerName: booking.name,
-          customerPhone: booking.phone,
-          customerEmail: booking.email || null,
-          resortName: booking.locationName,
-          roomType: booking.roomType || null,
-          checkIn: booking.checkIn,
-          checkOut: booking.checkOut,
-          nights: booking.nights,
-          adults: booking.adults,
-          childrenCount: booking.childrenCount,
-          childAges: booking.childAges,
-          totalGuests: booking.adults + booking.childrenCount,
-          totalAmount: booking.totalAmount || null,
-          paymentStatus: booking.paymentStatus || 'Confirmed (Pay at Resort / Pending)',
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) {
-        throw new Error(data.error || `Notification failed (${response.status})`);
+        throw new Error(data.error || 'Unable to submit booking inquiry. Please try again.');
       }
 
-      setEmailStatus('sent');
+      setConfirmedBooking({
+        id: data.bookingRef,
+        paymentStatus: data.paymentStatus || 'Booking Inquiry — Payment Not Verified',
+        name: payload.customerName,
+        phone: payload.customerPhone,
+        checkIn: payload.checkIn,
+        checkOut: payload.checkOut,
+        nights,
+        adults: payload.adults,
+        childrenCount: payload.childrenCount,
+        childAges: payload.childAges,
+        locationName: payload.resortName,
+      });
+
+      pendingIdempotencyKeyRef.current = null;
+      resetTurnstile();
     } catch (err) {
-      notifiedRefs.current.delete(booking.id);
-      setEmailStatus('error');
-      setEmailError(err.message || 'Unable to deliver admin email notification.');
+      setSubmitError(err.message || 'Unable to submit booking inquiry.');
+      resetTurnstile();
+    } finally {
+      setIsSubmitting(false);
     }
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const booking = {
-      id: `PKW-${Math.floor(10000 + Math.random() * 90000)}`,
-      name,
-      phone,
-      checkIn,
-      checkOut,
-      nights,
-      adults: Number(adults),
-      childrenCount: Number(childrenCount),
-      childAges: childAges.slice(0, childrenCount),
-      locationName: displayLocationName,
-      locationRegion: selectedLocation.region,
-      locationImage: selectedLocation.image,
-    };
-
-    setConfirmedBooking(booking);
-    void sendAdminNotification(booking);
   };
 
   return (
@@ -145,7 +234,7 @@ export default function BookingSection() {
           </h2>
           <p className="mt-3 text-obsidian-700/75 text-sm sm:text-base">
             Share your stay details below and our Parkway Holidays team will
-            confirm your resort booking right away.
+            review availability and reach out to confirm your booking.
           </p>
         </RevealOnScroll>
 
@@ -163,19 +252,23 @@ export default function BookingSection() {
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <span className="text-xs uppercase tracking-[0.25em] text-sand-500 font-semibold">
-                Reservation Confirmed • {confirmedBooking.id}
+                Inquiry Received • {confirmedBooking.id}
               </span>
               <h3 className="font-serif text-3xl sm:text-4xl text-obsidian-900 mt-2">
                 Thank you, {confirmedBooking.name}.
               </h3>
               <p className="text-obsidian-700/75 mt-3 max-w-lg mx-auto text-sm sm:text-base">
-                Your booking for <strong>{confirmedBooking.locationName}</strong>{' '}
-                has been recorded. Our team will reach out shortly on{' '}
+                Your booking inquiry for <strong>{confirmedBooking.locationName}</strong>{' '}
+                has been sent to our team. We will contact you shortly on{' '}
                 <span className="font-semibold text-obsidian-900">
                   {confirmedBooking.phone}
                 </span>
                 .
               </p>
+
+              <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sand-100 text-obsidian-800 text-xs font-medium">
+                <span>Status: {confirmedBooking.paymentStatus}</span>
+              </div>
 
               <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4 text-left bg-sand-50 rounded-2xl p-5 border border-sand-200">
                 <div>
@@ -214,41 +307,23 @@ export default function BookingSection() {
                 </div>
               </div>
 
+              <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-sage-700 font-medium">
+                <Mail className="w-3.5 h-3.5" />
+                <span>Admin email notification delivered to Parkway Holidays.</span>
+              </div>
+
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => {
                     setConfirmedBooking(null);
-                    setEmailStatus('idle');
-                    setEmailError('');
+                    setSubmitError('');
                   }}
                   className="px-6 py-3 rounded-full bg-obsidian-900 hover:bg-sage-700 text-sand-50 text-sm font-medium transition-colors"
                 >
-                  Make Another Booking
+                  Make Another Inquiry
                 </button>
               </div>
-
-              {emailStatus !== 'idle' && (
-                <div className="mt-5 flex items-center justify-center gap-2 text-xs">
-                  {emailStatus === 'sending' && (
-                    <span className="text-obsidian-700/70">
-                      Sending booking notification to Parkway Holidays...
-                    </span>
-                  )}
-                  {emailStatus === 'sent' && (
-                    <span className="inline-flex items-center gap-1.5 text-sage-700 font-medium">
-                      <Mail className="w-3.5 h-3.5" />
-                      Admin email notification delivered.
-                    </span>
-                  )}
-                  {emailStatus === 'error' && (
-                    <span className="inline-flex items-center gap-1.5 text-red-700 font-medium">
-                      <AlertCircle className="w-3.5 h-3.5" />
-                      Admin email notification failed: {emailError}
-                    </span>
-                  )}
-                </div>
-              )}
             </motion.div>
           ) : (
             <motion.form
@@ -279,6 +354,7 @@ export default function BookingSection() {
                         <input
                           type="text"
                           required
+                          maxLength={100}
                           placeholder="Your full name"
                           value={name}
                           onChange={(e) => setName(e.target.value)}
@@ -296,6 +372,7 @@ export default function BookingSection() {
                         <input
                           type="tel"
                           required
+                          maxLength={20}
                           placeholder="+91 98765 43210"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
@@ -350,6 +427,7 @@ export default function BookingSection() {
                         <input
                           type="text"
                           required
+                          maxLength={80}
                           placeholder="e.g. Alleppey, Coorg, Ooty, Kovalam..."
                           value={customLocation}
                           onChange={(e) => setCustomLocation(e.target.value)}
@@ -446,7 +524,7 @@ export default function BookingSection() {
                           onChange={(e) => handleChildrenChange(e.target.value)}
                           className="w-full rounded-xl border border-sand-200 bg-sand-50/60 pl-10 pr-3 py-3 text-sm text-obsidian-900 focus:outline-none focus:border-obsidian-900"
                         >
-                          {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                             <option key={n} value={n}>
                               {n === 0
                                 ? 'No Children'
@@ -542,17 +620,48 @@ export default function BookingSection() {
                     </div>
                   </div>
 
+                  {TURNSTILE_SITE_KEY && (
+                    <div className="pt-1 flex flex-col items-center">
+                      <div ref={turnstileContainerRef} className="min-h-[65px]" />
+                      {turnstileError && (
+                        <p className="mt-2 text-xs text-red-300 text-center">
+                          {turnstileError}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="rounded-2xl bg-red-500/15 border border-red-400/30 px-4 py-3 text-xs text-red-200 flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-300" />
+                      <span>{submitError}</span>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full py-4 rounded-full bg-sand-400 hover:bg-sand-300 text-obsidian-900 font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg"
+                    disabled={isSubmitting}
+                    className="w-full py-4 rounded-full bg-sand-400 hover:bg-sand-300 disabled:opacity-60 disabled:cursor-not-allowed text-obsidian-900 font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-lg"
                   >
-                    <Sparkles className="w-4 h-4" />
-                    <span>Confirm Reservation</span>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Submitting Inquiry...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Submit Booking Inquiry</span>
+                      </>
+                    )}
                   </button>
 
                   <div className="flex items-center justify-center gap-2 pt-1 text-[11px] text-sand-200/70">
                     <ShieldCheck className="w-3.5 h-3.5 text-sand-300" />
-                    <span>Instant confirmation by Parkway Holidays</span>
+                    <span>Inquiry reviewed directly by Parkway Holidays</span>
                   </div>
                 </div>
               </div>
