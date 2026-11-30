@@ -188,7 +188,7 @@ test('API: returns 503 when server email env vars are missing, and 502 on Resend
   assert.equal(resFail.body.error.includes('internal detail'), false);
 });
 
-test('Functional: valid booking sends to ADMIN_EMAIL only and escapes HTML', async () => {
+test('Functional: valid booking sends to ADMIN_EMAIL only, escapes HTML, and omits unnecessary fields', async () => {
   const { sentEmails, resendClient } = createMockResend();
   const res = createMockRes();
 
@@ -204,15 +204,18 @@ test('Functional: valid booking sends to ADMIN_EMAIL only and escapes HTML', asy
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.paymentStatus, AUTHORITATIVE_PAYMENT_STATUS);
-  assert.match(res.body.bookingRef, /^PKW-[A-Z0-9]{8}$/);
+  assert.equal(res.body.bookingRef, undefined);
+  assert.equal(res.body.emailId, undefined);
 
   assert.equal(sentEmails.length, 1);
   assert.deepEqual(sentEmails[0].to, ['admin@gmail.com']);
   assert.equal(sentEmails[0].html.includes('<script>'), false);
   assert.equal(sentEmails[0].html.includes('&lt;script&gt;'), true);
+  assert.equal(sentEmails[0].html.includes('Not collected'), false);
+  assert.equal(sentEmails[0].html.includes('Booking Reference'), false);
 
   const html = buildBookingNotificationHtml(validateAndNormalizeBooking(createValidBody()));
   const text = buildBookingNotificationText(validateAndNormalizeBooking(createValidBody()));
   assert.equal(html.includes('tel:+919876543210'), true);
-  assert.equal(text.includes('Number of Nights: 3'), true);
+  assert.equal(text.includes('Nights: 3'), true);
 });

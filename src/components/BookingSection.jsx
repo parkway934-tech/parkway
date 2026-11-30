@@ -10,7 +10,6 @@ import {
   MapPin,
   Sparkles,
   ShieldCheck,
-  Mail,
   AlertCircle,
   Loader2,
 } from 'lucide-react';
@@ -106,8 +105,6 @@ export default function BookingSection() {
       }
 
       setConfirmedBooking({
-        id: data.bookingRef,
-        paymentStatus: data.paymentStatus || 'Booking Inquiry — Payment Not Verified',
         name: payload.customerName,
         phone: payload.customerPhone,
         checkIn: payload.checkIn,
@@ -155,7 +152,7 @@ export default function BookingSection() {
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <span className="text-xs uppercase tracking-[0.25em] text-sand-500 font-semibold">
-                Inquiry Received • {confirmedBooking.id}
+                Inquiry Received
               </span>
               <h3 className="font-serif text-3xl sm:text-4xl text-obsidian-900 mt-2">
                 Thank you, {confirmedBooking.name}.
@@ -168,10 +165,6 @@ export default function BookingSection() {
                 </span>
                 .
               </p>
-
-              <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sand-100 text-obsidian-800 text-xs font-medium">
-                <span>Status: {confirmedBooking.paymentStatus}</span>
-              </div>
 
               <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4 text-left bg-sand-50 rounded-2xl p-5 border border-sand-200">
                 <div>
@@ -208,11 +201,6 @@ export default function BookingSection() {
                       : `${confirmedBooking.childrenCount} (Ages: ${confirmedBooking.childAges.join(', ')})`}
                   </span>
                 </div>
-              </div>
-
-              <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-sage-700 font-medium">
-                <Mail className="w-3.5 h-3.5" />
-                <span>Admin email notification delivered to Parkway Holidays.</span>
               </div>
 
               <div className="mt-8 flex flex-wrap justify-center gap-3">
