@@ -339,35 +339,35 @@ export default function BookingSection() {
                   </h3>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
+                    <div className="min-w-0">
                       <label className="block text-xs uppercase tracking-wider text-obsidian-700/70 font-semibold mb-1.5">
                         Check-In *
                       </label>
-                      <div className="relative">
-                        <Calendar className="w-4 h-4 text-sand-500 absolute left-3.5 top-3.5 pointer-events-none" />
+                      <div className="flex items-center gap-2.5 w-full min-w-0 overflow-hidden rounded-xl border border-sand-200 bg-sand-50/60 px-3.5 focus-within:border-obsidian-900">
+                        <Calendar className="w-4 h-4 text-sand-500 shrink-0 pointer-events-none" />
                         <input
                           type="date"
                           value={checkIn}
                           onChange={(e) => setCheckIn(e.target.value)}
                           required
-                          className="w-full rounded-xl border border-sand-200 bg-sand-50/60 pl-10 pr-3 py-3 text-sm text-obsidian-900 focus:outline-none focus:border-obsidian-900"
+                          className="flex-1 min-w-0 w-full max-w-full bg-transparent py-3 text-sm text-obsidian-900 focus:outline-none appearance-none"
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <label className="block text-xs uppercase tracking-wider text-obsidian-700/70 font-semibold mb-1.5">
                         Check-Out *
                       </label>
-                      <div className="relative">
-                        <Calendar className="w-4 h-4 text-sand-500 absolute left-3.5 top-3.5 pointer-events-none" />
+                      <div className="flex items-center gap-2.5 w-full min-w-0 overflow-hidden rounded-xl border border-sand-200 bg-sand-50/60 px-3.5 focus-within:border-obsidian-900">
+                        <Calendar className="w-4 h-4 text-sand-500 shrink-0 pointer-events-none" />
                         <input
                           type="date"
                           value={checkOut}
                           min={checkIn}
                           onChange={(e) => setCheckOut(e.target.value)}
                           required
-                          className="w-full rounded-xl border border-sand-200 bg-sand-50/60 pl-10 pr-3 py-3 text-sm text-obsidian-900 focus:outline-none focus:border-obsidian-900"
+                          className="flex-1 min-w-0 w-full max-w-full bg-transparent py-3 text-sm text-obsidian-900 focus:outline-none appearance-none"
                         />
                       </div>
                     </div>

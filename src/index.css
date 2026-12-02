@@ -28,6 +28,21 @@
   background: #C59B6D;
 }
 
+/* Fix iOS Safari <input type="date"> intrinsic width overflow and alignment */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.25em;
+}
+
 /* Hide duplicate native calendar icon when custom icon is shown */
 input[type="date"].no-native-icon::-webkit-calendar-picker-indicator {
   display: none;
