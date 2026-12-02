@@ -19,12 +19,12 @@ export default function App() {
         <Hero onScrollToBooking={scrollToBooking} />
 
         {/* Foreground sheet that scrolls up over the stationary hero */}
-        <div className="relative z-10 bg-sand-100 rounded-t-[2.25rem] sm:rounded-t-[3rem] shadow-[0_-24px_60px_-15px_rgba(16,36,24,0.18)] overflow-hidden">
+        <div className="relative z-20 isolate [transform:translate3d(0,0,0)] bg-sand-100 rounded-t-[2.25rem] sm:rounded-t-[3rem] shadow-[0_-24px_60px_-15px_rgba(16,36,24,0.18)] overflow-hidden">
           <BookingSection />
         </div>
       </main>
 
-      <footer className="relative z-10 bg-obsidian-900 text-sand-200 py-14 border-t border-white/10">
+      <footer className="relative z-20 [transform:translate3d(0,0,0)] bg-obsidian-900 text-sand-200 py-14 border-t border-white/10">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full overflow-hidden bg-white ring-1 ring-sand-400/50 shrink-0">

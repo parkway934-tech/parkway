@@ -14,7 +14,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { STAY_LOCATIONS } from '../data/resorts';
-import { RevealOnScroll } from './ScrollAnimations';
 
 export default function BookingSection() {
   const today = new Date();
@@ -125,7 +124,7 @@ export default function BookingSection() {
   return (
     <section id="booking" className="py-20 sm:py-28 bg-sand-100/80">
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
-        <RevealOnScroll className="max-w-2xl mb-12">
+        <div className="max-w-2xl mb-12">
           <p className="text-xs uppercase tracking-[0.25em] text-sand-500 font-semibold mb-3">
             Direct Reservation
           </p>
@@ -136,7 +135,7 @@ export default function BookingSection() {
             Share your stay details below and our Parkway Holidays team will
             review availability and reach out to confirm your booking.
           </p>
-        </RevealOnScroll>
+        </div>
 
         <AnimatePresence mode="wait">
           {confirmedBooking ? (
@@ -217,11 +216,9 @@ export default function BookingSection() {
               </div>
             </motion.div>
           ) : (
-            <motion.form
+            <form
               key="form"
               onSubmit={handleSubmit}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
               className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start"
             >
               {/* Left Form Fields */}
@@ -545,7 +542,7 @@ export default function BookingSection() {
                   </div>
                 </div>
               </div>
-            </motion.form>
+            </form>
           )}
         </AnimatePresence>
       </div>

@@ -16,21 +16,20 @@ export default function Hero({ onScrollToBooking }) {
   return (
     <section
       ref={heroRef}
-      className="sticky top-0 z-0 min-h-[100svh] flex flex-col justify-center pt-28 pb-16 overflow-hidden bg-obsidian-900"
+      className="sticky top-0 z-0 isolate [transform:translate3d(0,0,0)] min-h-[100svh] flex flex-col justify-center pt-28 pb-16 overflow-hidden bg-obsidian-900"
     >
-      {/* Stationary Full-Bleed Background + Left-Side Dark Smoky/Misty Fade */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none">
+      {/* Stationary Full-Bleed Background + Left-Side Dark Smoky/Misty Fade (GPU-friendly gradients) */}
+      <div className="absolute inset-0 z-0 pointer-events-none select-none">
         <img
           src="https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=2000&q=85"
           alt="Parkway Holidays luxury resort overlooking the ocean"
           className="w-full h-full object-cover"
+          decoding="async"
         />
-        {/* Left-to-right dark forest smoky mist */}
+        {/* Left-to-right dark smoky mist without expensive CSS filter blur */}
         <div className="absolute inset-0 bg-gradient-to-r from-obsidian-900 via-obsidian-900/80 via-45% to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-obsidian-900/90 via-obsidian-900/25 to-obsidian-900/35" />
-        {/* Soft volumetric dark smoke clouds on the left */}
-        <div className="absolute -left-24 top-1/4 w-[520px] h-[520px] rounded-full bg-obsidian-900/80 blur-[110px]" />
-        <div className="absolute left-16 bottom-0 w-[420px] h-[340px] rounded-full bg-obsidian-800/75 blur-[95px]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_15%_45%,rgba(17,17,16,0.88)_0%,rgba(17,17,16,0.45)_45%,transparent_75%)]" />
       </div>
 
       {/* Main Hero Copy */}
